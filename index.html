@@ -1,0 +1,1765 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>hugoe Cost & Profit Tracker — ระบบวิเคราะห์ต้นทุนสต๊อกและกำไรรายเดือน</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", "Sarabun", sans-serif;
+      background-color: #f4f7f5;
+      color: #16241f;
+    }
+    /* Custom scrollbar for smooth table browsing on mobile/tablet */
+    ::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #eaf0ed;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #b8cbc2;
+      border-radius: 999px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-14 antialiased selection:bg-emerald-100 selection:text-emerald-900">
+
+  <!-- Toast Notification Banner (Replaces alert) -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0">
+    <div id="toastContent" class="flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium bg-white border-emerald-200 text-emerald-950">
+      <span id="toastDot" class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+      <span id="toastText">บันทึกข้อมูลเรียบร้อย</span>
+    </div>
+  </div>
+
+  <!-- Sticky Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-emerald-900/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-800 text-white flex items-center justify-center font-bold text-base shadow-sm tracking-tight">
+          hg
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-emerald-950 tracking-tight">hugoe Cost & Profit</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+              Pro Analytics
+            </span>
+          </div>
+          <p class="text-xs text-slate-500">วิเคราะห์ต้นทุนสต๊อก % ขึ้น-ลง จุดคุ้มทุน และสรุปกำไรสุทธิรายเดือน</p>
+        </div>
+      </div>
+
+      <!-- Month Selector, LINE Copy & Data Tools -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 bg-emerald-50/80 border border-emerald-200 rounded-xl px-2.5 py-1.5">
+          <label for="selectedMonth" class="text-xs font-semibold text-emerald-900">เดือน:</label>
+          <input type="month" id="selectedMonth" class="bg-transparent text-sm font-semibold text-emerald-950 focus:outline-none cursor-pointer" />
+        </div>
+
+        <button id="copyLineBtn" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#06C755] hover:bg-[#05b34c] text-white active:scale-[0.99] transition shadow-xs">
+          คัดลอกสรุปส่ง LINE
+        </button>
+        <button id="exportPngBtn" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-800 text-white hover:bg-emerald-900 active:scale-[0.99] transition shadow-xs">
+          บันทึกภาพ .PNG
+        </button>
+        <button id="exportJsonBtn" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 active:scale-[0.99] transition">
+          สำรอง .JSON
+        </button>
+        <button id="importJsonBtn" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 active:scale-[0.99] transition">
+          นำเข้า .JSON
+        </button>
+        <button id="resetDemoBtn" type="button" title="รีเซ็ตข้อมูลตัวอย่างเริ่มต้น" class="px-2.5 py-2 rounded-xl text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition">
+          รีเซ็ตตัวอย่าง
+        </button>
+        <input type="file" id="jsonFileInput" accept="application/json" class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main id="captureArea" class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+
+    <!-- Price Surge Alert Banner & Cost Mode Control Bar -->
+    <section class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+      <!-- Price Surge Alert Display -->
+      <div id="priceAlertBox" class="flex-1 flex items-start sm:items-center gap-3 p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950">
+        <span class="shrink-0 px-2 py-0.5 rounded-lg bg-amber-600 text-white text-xs font-bold mt-0.5 sm:mt-0">เตือนราคา</span>
+        <div id="priceAlertText" class="text-xs sm:text-sm font-medium leading-relaxed">
+          กำลังตรวจสอบการเปลี่ยนแปลงราคาสต๊อก...
+        </div>
+      </div>
+
+      <!-- Threshold Setting & Profit Calculation Mode Toggle -->
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+          <label for="surgeThresholdInput" class="text-xs font-semibold text-slate-600 whitespace-nowrap">เตือนเมื่อขึ้นเกิน:</label>
+          <input type="number" id="surgeThresholdInput" min="1" max="100" step="1" value="5" class="w-12 text-center font-bold text-sm text-rose-700 bg-white border border-slate-200 rounded-lg py-0.5 focus:outline-none" />
+          <span class="text-xs font-bold text-slate-600">%</span>
+        </div>
+
+        <div class="flex items-center bg-emerald-50/80 border border-emerald-200 rounded-xl p-1" role="group" aria-label="โหมดคำนวณต้นทุนรายเดือน">
+          <button type="button" id="modePurchasedBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-emerald-800 text-white shadow-xs">
+            คิดตามยอดซื้อเข้า
+          </button>
+          <button type="button" id="modeUsedBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold transition text-emerald-900 hover:bg-emerald-100/70">
+            คิดตามปริมาณใช้จริง
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 KPI Summary Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <!-- KPI 1: Monthly Sales -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-500">ยอดขายเดือนที่เลือก</span>
+          <span class="w-7 h-7 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center text-xs font-bold">฿</span>
+        </div>
+        <div id="kpiSales" class="text-2xl font-bold text-slate-900 mt-1.5 tracking-tight">฿0.00</div>
+        <div id="kpiSalesSub" class="text-xs text-slate-500 mt-1">รายรับรวมประจำเดือน</div>
+      </div>
+
+      <!-- KPI 2: Stock Cost (Reflects Purchased vs Used Mode) -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span id="kpiStockLabel" class="text-xs font-semibold text-slate-500">ต้นทุนสต๊อก (ยอดซื้อเข้า)</span>
+          <span class="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-xs font-bold">สต๊อก</span>
+        </div>
+        <div id="kpiStockCost" class="text-2xl font-bold text-slate-900 mt-1.5 tracking-tight">฿0.00</div>
+        <div id="kpiStockSub" class="text-xs text-slate-500 mt-1">เทียบยอดซื้อเข้า vs ใช้จริง</div>
+      </div>
+
+      <!-- KPI 3: Water + Electricity + Extra Costs -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-500">ค่าน้ำ + ค่าไฟ + รายจ่ายอื่น</span>
+          <span class="w-7 h-7 rounded-lg bg-orange-50 text-orange-700 flex items-center justify-center text-xs font-bold">บิล</span>
+        </div>
+        <div id="kpiOverhead" class="text-2xl font-bold text-slate-900 mt-1.5 tracking-tight">฿0.00</div>
+        <div id="kpiOverheadSub" class="text-xs text-slate-500 mt-1">น้ำ ฿0 + ไฟ ฿0 + อื่นๆ ฿0</div>
+      </div>
+
+      <!-- KPI 4: Net Profit -->
+      <div id="kpiNetCard" class="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 shadow-xs transition-colors">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-600">กำไรสุทธิประจำเดือน</span>
+          <span id="kpiProfitBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">กำไร</span>
+        </div>
+        <div id="kpiNetProfit" class="text-2xl font-bold text-emerald-700 mt-1.5 tracking-tight">฿0.00</div>
+        <div id="kpiProfitMargin" class="text-xs font-medium text-slate-600 mt-1">อัตรากำไรสุทธิ 0.0%</div>
+      </div>
+    </section>
+
+    <!-- Input Forms Section (2 Columns) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Form 1: Record Stock Purchase -->
+      <div class="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">1. บันทึกการซื้อสต๊อกสินค้า</h2>
+              <p class="text-xs text-slate-500">กรอกราคารวม ปริมาณที่ซื้อ และปริมาณที่ใช้จริงในเดือนนั้น</p>
+            </div>
+            <span id="liveUnitPreview" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200/70">
+              ต่อหน่วย: ฿0.00
+            </span>
+          </div>
+
+          <form id="stockForm" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="stockDate" class="block text-xs font-semibold text-slate-600 mb-1">วันที่ซื้อ</label>
+              <input type="date" id="stockDate" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700" />
+            </div>
+
+            <div>
+              <label for="stockItem" class="block text-xs font-semibold text-slate-600 mb-1">ชื่อสินค้า / วัตถุดิบ</label>
+              <input type="text" id="stockItem" list="itemSuggestions" placeholder="เลือกหรือพิมพ์ชื่อสินค้า..." required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700" />
+              <datalist id="itemSuggestions">
+                <option value="เมล็ดกาแฟคั่วเข้ม"></option>
+                <option value="นมสดพาสเจอร์ไรส์"></option>
+                <option value="ผงมัทฉะแท้เกรดพิธีการ"></option>
+                <option value="แป้งและช็อกโกแลต Hobo cookies"></option>
+              </datalist>
+            </div>
+
+            <div>
+              <label for="stockTotalPrice" class="block text-xs font-semibold text-slate-600 mb-1">ราคารวมที่ซื้อ (บาท)</label>
+              <input type="number" id="stockTotalPrice" step="0.01" min="0.01" placeholder="เช่น 1250" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="stockQty" class="block text-xs font-semibold text-slate-600 mb-1">ปริมาณที่ซื้อ</label>
+                <input type="number" id="stockQty" step="0.01" min="0.01" placeholder="1000" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700" />
+              </div>
+              <div>
+                <label for="stockUnit" class="block text-xs font-semibold text-slate-600 mb-1">หน่วย</label>
+                <select id="stockUnit" class="w-full px-2.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700">
+                  <option value="กรัม">กรัม</option>
+                  <option value="มล.">มล.</option>
+                  <option value="ชิ้น">ชิ้น</option>
+                  <option value="ถุง">ถุง</option>
+                  <option value="ขวด">ขวด</option>
+                  <option value="แพ็ก">แพ็ก</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="sm:col-span-2 bg-slate-50/90 border border-slate-200/80 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <label for="stockUsedQty" class="text-xs font-semibold text-slate-700">
+                ปริมาณที่ใช้จริงในเดือนนี้ <span class="font-normal text-slate-500">(เว้นว่าง = ใช้หมดทั้งล็อต)</span>
+              </label>
+              <input type="number" id="stockUsedQty" step="0.01" min="0" placeholder="เช่น 800" class="w-full sm:w-36 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-emerald-950 focus:outline-none focus:border-emerald-700" />
+            </div>
+
+            <div class="sm:col-span-2 pt-0.5">
+              <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-sm shadow-xs active:scale-[0.99] transition">
+                + บันทึกล็อตซื้อสต๊อก
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Quick Fill Chips for Fast Testing -->
+        <div class="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-semibold text-slate-400 mr-1">กรอกด่วน:</span>
+          <button type="button" data-quick-item="เมล็ดกาแฟคั่วเข้ม" data-quick-qty="1000" data-quick-unit="กรัม" class="quick-chip px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 text-slate-600 transition">
+            เมล็ดกาแฟคั่วเข้ม
+          </button>
+          <button type="button" data-quick-item="นมสดพาสเจอร์ไรส์" data-quick-qty="20000" data-quick-unit="มล." class="quick-chip px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 text-slate-600 transition">
+            นมสด
+          </button>
+          <button type="button" data-quick-item="ผงมัทฉะแท้เกรดพิธีการ" data-quick-qty="500" data-quick-unit="กรัม" class="quick-chip px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 text-slate-600 transition">
+            ผงมัทฉะ
+          </button>
+          <button type="button" data-quick-item="แป้งและช็อกโกแลต Hobo cookies" data-quick-qty="5000" data-quick-unit="กรัม" class="quick-chip px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 text-slate-600 transition">
+            Hobo cookies
+          </button>
+        </div>
+      </div>
+
+      <!-- Form 2: Monthly Sales, Utilities & Extra Expenses -->
+      <div class="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">2. ยอดขาย ค่าน้ำ ค่าไฟ และรายจ่ายเพิ่มเติม</h2>
+              <p class="text-xs text-slate-500">ปรับตัวเลขแล้วระบบจะคำนวณกำไรสุทธิของเดือน <span id="formMonthLabel" class="font-semibold text-emerald-800"></span> ทันที</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="monthSalesInput" class="block text-xs font-semibold text-slate-600 mb-1">ยอดขายรวม (บาท)</label>
+              <input type="number" id="monthSalesInput" step="0.01" min="0" placeholder="0.00" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-teal-900 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700" />
+            </div>
+            <div>
+              <label for="waterCostInput" class="block text-xs font-semibold text-slate-600 mb-1">ค่าน้ำ (บาท)</label>
+              <input type="number" id="waterCostInput" step="0.01" min="0" placeholder="0.00" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700" />
+            </div>
+            <div>
+              <label for="elecCostInput" class="block text-xs font-semibold text-slate-600 mb-1">ค่าไฟ (บาท)</label>
+              <input type="number" id="elecCostInput" step="0.01" min="0" placeholder="0.00" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700" />
+            </div>
+          </div>
+
+          <!-- Extra Expenses Adder -->
+          <form id="extraCostForm" class="mt-4 pt-3.5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+            <div class="sm:col-span-6">
+              <label for="extraName" class="block text-xs font-semibold text-slate-600 mb-1">รายจ่ายเพิ่มเติมอื่นๆ ในเดือนนี้</label>
+              <input type="text" id="extraName" placeholder="เช่น ค่าเช่าร้าน, ค่าถุง, ค่าขนส่ง" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700" />
+            </div>
+            <div class="sm:col-span-3">
+              <label for="extraAmount" class="block text-xs font-semibold text-slate-600 mb-1">จำนวนเงิน (บาท)</label>
+              <input type="number" id="extraAmount" step="0.01" min="0.01" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700" />
+            </div>
+            <div class="sm:col-span-3">
+              <button type="submit" class="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-semibold text-sm active:scale-[0.99] transition">
+                + เพิ่มรายการ
+              </button>
+            </div>
+          </form>
+
+          <!-- Extra Expenses List -->
+          <div id="extraCostList" class="mt-3 space-y-2 max-h-36 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Cost Per Serving & Monthly Break-Even Calculator -->
+    <section class="bg-white rounded-2xl p-5 border border-emerald-900/15 shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-900">3. คำนวณต้นทุนต่อแก้ว / ต่อชิ้น และจุดคุ้มทุนรายเดือน</h2>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Recipe & Break-Even</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">ดึงราคาต้นทุนต่อหน่วยล่าสุดจากสต๊อก มาคำนวณกำไรต่อเสิร์ฟและจำนวนขายขั้นต่ำเพื่อให้ครอบคลุมค่าน้ำ ค่าไฟ และรายจ่ายคงที่ของเดือนนี้</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-semibold text-slate-500">สูตรด่วน:</span>
+          <button type="button" data-preset="iced_latte" class="recipe-preset px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition">
+            ลาเต้เย็น 16oz
+          </button>
+          <button type="button" data-preset="matcha_latte" class="recipe-preset px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition">
+            มัทฉะลาเต้
+          </button>
+          <button type="button" data-preset="hobo_cookie" class="recipe-preset px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition">
+            Hobo cookies (1 ชิ้น)
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Left: Recipe Ingredients Selector -->
+        <div class="lg:col-span-7 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="recipeMenuName" class="block text-xs font-semibold text-slate-600 mb-1">ชื่อเมนูที่คำนวณ</label>
+              <input type="text" id="recipeMenuName" value="อเมริกาโน่ / ลาเต้เย็น hugoe" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-emerald-700" />
+            </div>
+            <div>
+              <label for="recipeSellingPrice" class="block text-xs font-semibold text-slate-600 mb-1">ราคาขายต่อแก้ว / ต่อชิ้น (บาท)</label>
+              <input type="number" id="recipeSellingPrice" step="1" min="1" value="65" class="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-bold text-emerald-950 focus:outline-none focus:border-emerald-700" />
+            </div>
+          </div>
+
+          <!-- Add Ingredient to Recipe -->
+          <form id="recipeAddIngForm" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+            <div class="sm:col-span-6">
+              <label for="recipeIngSelect" class="block text-xs font-semibold text-slate-600 mb-1">เลือกวัตถุดิบจากสต๊อก</label>
+              <select id="recipeIngSelect" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium"></select>
+            </div>
+            <div class="sm:col-span-3">
+              <label for="recipeIngUsage" class="block text-xs font-semibold text-slate-600 mb-1">ปริมาณต่อ 1 เสิร์ฟ</label>
+              <input type="number" id="recipeIngUsage" step="0.1" min="0.1" value="18" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold" />
+            </div>
+            <div class="sm:col-span-3">
+              <button type="submit" class="w-full py-2 px-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-xs sm:text-sm transition">
+                + ใส่วัตถุดิบ
+              </button>
+            </div>
+          </form>
+
+          <!-- Current Recipe Ingredients List -->
+          <div id="recipeIngList" class="space-y-1.5"></div>
+        </div>
+
+        <!-- Right: Break-Even Result Summary Card -->
+        <div class="lg:col-span-5 bg-gradient-to-br from-emerald-900 to-emerald-800 text-white rounded-2xl p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-white/15 pb-3">
+            <div>
+              <div class="text-xs text-emerald-200 font-medium">สรุปต้นทุนและจุดคุ้มทุนสำหรับ</div>
+              <div id="beMenuTitle" class="text-base font-bold text-white mt-0.5">อเมริกาโน่ / ลาเต้เย็น hugoe</div>
+            </div>
+            <span id="beMarginBadge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-white/15 text-emerald-100">
+              กำไรขั้นต้น 0%
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-white/10 rounded-xl p-3">
+              <div class="text-[11px] text-emerald-200">ต้นทุนวัตถุดิบ / เสิร์ฟ</div>
+              <div id="beUnitCost" class="text-xl font-bold text-white mt-0.5">฿0.00</div>
+            </div>
+            <div class="bg-white/10 rounded-xl p-3">
+              <div class="text-[11px] text-emerald-200">กำไรขั้นต้น / เสิร์ฟ</div>
+              <div id="beGrossProfit" class="text-xl font-bold text-emerald-300 mt-0.5">฿0.00</div>
+            </div>
+          </div>
+
+          <div class="bg-black/20 rounded-xl p-3.5 border border-white/10">
+            <div class="flex items-center justify-between text-xs text-emerald-200 mb-1">
+              <span>จุดคุ้มทุนรายเดือน (ค่าน้ำ+ไฟ+รายจ่ายอื่น)</span>
+              <span id="beFixedCostLabel" class="font-semibold text-white">฿0.00</span>
+            </div>
+            <div class="flex items-baseline justify-between mt-2">
+              <span class="text-xs text-emerald-100">ต้องขายให้ได้อย่างน้อย:</span>
+              <span id="beUnitsNeeded" class="text-2xl font-bold text-amber-300">0 แก้ว/ชิ้น</span>
+            </div>
+            <div id="beDailyHint" class="text-[11px] text-emerald-200/90 mt-1 text-right">
+              เฉลี่ยวันละ ~0 แก้ว/ชิ้น (คิดจาก 30 วัน)
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Charts Section (2 Columns) -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Chart 1: Unit Cost Trend Line Chart -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">กราฟแนวโน้มต้นทุนต่อหน่วยตามรอบที่ซื้อ</h2>
+            <p id="itemExtremesSummary" class="text-xs text-slate-500 mt-0.5">เลือกสินค้าเพื่อเปรียบเทียบจุดต่ำสุดและสูงสุด</p>
+          </div>
+          <select id="chartItemSelect" aria-label="เลือกสินค้าแสดงกราฟ" class="px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/60 text-xs sm:text-sm font-semibold text-emerald-950 focus:outline-none">
+          </select>
+        </div>
+
+        <div class="relative w-full h-64 bg-slate-50/60 rounded-xl border border-slate-100 p-2">
+          <canvas id="unitCostCanvas"></canvas>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 mt-2.5 text-[11px] text-slate-500">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> จุดต้นทุนต่ำสุด</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span> จุดต้นทุนสูงสุด</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span> รอบการซื้อปกติ</span>
+        </div>
+      </div>
+
+      <!-- Chart 2: Monthly Sales vs Total Cost vs Net Profit Bar Chart -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">กราฟเปรียบเทียบยอดขาย ต้นทุนรวม และกำไรรายเดือน</h2>
+            <p id="chartModeCaption" class="text-xs text-slate-500 mt-0.5">แสดงตามโหมดที่เลือก (ยอดซื้อเข้า หรือ ปริมาณใช้จริง)</p>
+          </div>
+        </div>
+
+        <div class="relative w-full h-64 bg-slate-50/60 rounded-xl border border-slate-100 p-2">
+          <canvas id="monthlyProfitCanvas"></canvas>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 mt-2.5 text-[11px] text-slate-500">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-teal-600"></span> ยอดขายรวม</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span> ต้นทุนรวมทั้งหมด</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-700"></span> กำไรสุทธิ (แดง = ขาดทุน)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Table 1: Min vs Max Cost Summary Per Item -->
+    <section class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">สรุปต้นทุนสูงสุด - ต่ำสุด แยกรายสินค้า</h2>
+          <p class="text-xs text-slate-500">เปรียบเทียบราคาต่อหน่วยที่ถูกที่สุดและแพงที่สุดที่เคยซื้อ พร้อมสถานะราคาครั้งล่าสุด</p>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-200/80">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-emerald-50/80 text-emerald-950 border-b border-slate-200">
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">สินค้า / วัตถุดิบ</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">ซื้อแล้ว</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">ต้นทุนต่ำสุด / หน่วย</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">ต้นทุนสูงสุด / หน่วย</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">ส่วนต่าง (สูงสุด vs ต่ำสุด)</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">การเปลี่ยนแปลงล่าสุด</th>
+            </tr>
+          </thead>
+          <tbody id="summaryTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Table 2: Purchase History & % Price Change -->
+    <section class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">ประวัติการซื้อสต๊อก ปริมาณใช้จริง และ % การขึ้นลงของราคา</h2>
+          <p class="text-xs text-slate-500">สามารถแก้ไข "ปริมาณใช้จริง" ในแต่ละล็อตได้โดยตรงในตารางเพื่อคำนวณกำไรตามการใช้งานจริง</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="historyFilterItem" class="text-xs font-semibold text-slate-500">กรองสินค้า:</label>
+          <select id="historyFilterItem" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-medium bg-white">
+            <option value="ALL">แสดงทุกสินค้า</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-200/80">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-50 text-slate-700 border-b border-slate-200">
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">วันที่ซื้อ</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">สินค้า</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">ราคารวม</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">ซื้อเข้า / ใช้จริง</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">ต้นทุน / หน่วย</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">% เทียบครั้งก่อน</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap">ป้ายสถานะ</th>
+              <th class="py-3 px-3.5 font-bold whitespace-nowrap text-right">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /**
+     * hugoe Cost & Profit Tracker (Upgraded Edition)
+     * Features:
+     * 1. Purchased vs Used Stock Cost Calculation Modes
+     * 2. One-click Copy Formatted Monthly Summary for LINE
+     * 3. Cost Per Serving (Cup/Piece) & Monthly Break-Even Calculator
+     * 4. Configurable Price Surge Alert Threshold (%)
+     */
+    const STORAGE_KEY = "hugoe_cost_profit_pro_v2";
+
+    const DEFAULT_STATE = {
+      costMode: "purchased", // "purchased" | "used"
+      surgeThreshold: 5,
+      stockPurchases: [
+        { id: "p1", date: "2026-10-04", item: "เมล็ดกาแฟคั่วเข้ม", totalPrice: 1180, qty: 1000, usedQty: 950, unit: "กรัม" },
+        { id: "p2", date: "2026-10-08", item: "นมสดพาสเจอร์ไรส์", totalPrice: 880, qty: 20000, usedQty: 20000, unit: "มล." },
+        { id: "p3", date: "2026-10-12", item: "ผงมัทฉะแท้เกรดพิธีการ", totalPrice: 950, qty: 500, usedQty: 400, unit: "กรัม" },
+        { id: "p4", date: "2026-10-15", item: "แป้งและช็อกโกแลต Hobo cookies", totalPrice: 1450, qty: 5000, usedQty: 4600, unit: "กรัม" },
+
+        { id: "p5", date: "2026-11-03", item: "เมล็ดกาแฟคั่วเข้ม", totalPrice: 1298, qty: 1000, usedQty: 1000, unit: "กรัม" },
+        { id: "p6", date: "2026-11-07", item: "นมสดพาสเจอร์ไรส์", totalPrice: 920, qty: 20000, usedQty: 19500, unit: "มล." },
+        { id: "p7", date: "2026-11-14", item: "ผงมัทฉะแท้เกรดพิธีการ", totalPrice: 980, qty: 500, usedQty: 450, unit: "กรัม" },
+        { id: "p8", date: "2026-11-18", item: "แป้งและช็อกโกแลต Hobo cookies", totalPrice: 1580, qty: 5000, usedQty: 5000, unit: "กรัม" },
+
+        { id: "p9", date: "2026-12-01", item: "เมล็ดกาแฟคั่วเข้ม", totalPrice: 1240, qty: 1000, usedQty: 800, unit: "กรัม" },
+        { id: "p10", date: "2026-12-03", item: "นมสดพาสเจอร์ไรส์", totalPrice: 990, qty: 20000, usedQty: 16000, unit: "มล." },
+        { id: "p11", date: "2026-12-04", item: "ผงมัทฉะแท้เกรดพิธีการ", totalPrice: 1060, qty: 500, usedQty: 350, unit: "กรัม" },
+        { id: "p12", date: "2026-12-05", item: "แป้งและช็อกโกแลต Hobo cookies", totalPrice: 1510, qty: 5000, usedQty: 4200, unit: "กรัม" }
+      ],
+      monthlyFinance: {
+        "2026-10": {
+          sales: 46800,
+          water: 340,
+          electricity: 1890,
+          extras: [
+            { id: "ex1", name: "ค่าเช่าพื้นที่ร้าน", amount: 8500 },
+            { id: "ex2", name: "ค่าถุงหิ้วและหลอด", amount: 650 }
+          ]
+        },
+        "2026-11": {
+          sales: 51400,
+          water: 360,
+          electricity: 2050,
+          extras: [
+            { id: "ex3", name: "ค่าเช่าพื้นที่ร้าน", amount: 8500 },
+            { id: "ex4", name: "ค่ากล่องขนม Hobo cookies", amount: 1120 }
+          ]
+        },
+        "2026-12": {
+          sales: 56900,
+          water: 380,
+          electricity: 2150,
+          extras: [
+            { id: "ex5", name: "ค่าเช่าพื้นที่ร้าน", amount: 8500 },
+            { id: "ex6", name: "ค่าขนส่งวัตถุดิบ", amount: 480 }
+          ]
+        }
+      },
+      recipe: {
+        menuName: "ลาเต้เย็น 16 ออนซ์ hugoe",
+        sellingPrice: 65,
+        ingredients: [
+          { item: "เมล็ดกาแฟคั่วเข้ม", usage: 18 },
+          { item: "นมสดพาสเจอร์ไรส์", usage: 150 }
+        ]
+      }
+    };
+
+    let state = loadState();
+    let toastTimer = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.stockPurchases)) {
+          return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+        return {
+          costMode: parsed.costMode === "used" ? "used" : "purchased",
+          surgeThreshold: Number(parsed.surgeThreshold) > 0 ? Number(parsed.surgeThreshold) : 5,
+          stockPurchases: parsed.stockPurchases,
+          monthlyFinance: parsed.monthlyFinance && typeof parsed.monthlyFinance === "object" ? parsed.monthlyFinance : {},
+          recipe: parsed.recipe && Array.isArray(parsed.recipe.ingredients)
+            ? parsed.recipe
+            : JSON.parse(JSON.stringify(DEFAULT_STATE.recipe))
+        };
+      } catch (err) {
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        showToast("ไม่สามารถบันทึกลงเบราว์เซอร์ได้", true);
+      }
+    }
+
+    function showToast(message, isError = false) {
+      const banner = document.getElementById("toastBanner");
+      const content = document.getElementById("toastContent");
+      const dot = document.getElementById("toastDot");
+      const text = document.getElementById("toastText");
+
+      text.textContent = message;
+      if (isError) {
+        content.className = "flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium bg-white border-rose-200 text-rose-950";
+        dot.className = "w-2.5 h-2.5 rounded-full bg-rose-600";
+      } else {
+        content.className = "flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium bg-white border-emerald-200 text-emerald-950";
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-600";
+      }
+
+      banner.classList.remove("hidden");
+      requestAnimationFrame(() => {
+        banner.classList.remove("translate-y-2", "opacity-0");
+      });
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.add("translate-y-2", "opacity-0");
+        setTimeout(() => banner.classList.add("hidden"), 250);
+      }, 2800);
+    }
+
+    function formatBaht(value) {
+      const num = Number(value || 0);
+      return "฿" + num.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatUnitCost(value) {
+      const num = Number(value || 0);
+      const digits = num < 1 ? 3 : 2;
+      return "฿" + num.toLocaleString("th-TH", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getCurrentMonth() {
+      const el = document.getElementById("selectedMonth");
+      if (!el.value) {
+        el.value = "2026-12";
+      }
+      return el.value;
+    }
+
+    function ensureMonthFinance(monthKey) {
+      if (!state.monthlyFinance[monthKey]) {
+        state.monthlyFinance[monthKey] = { sales: 0, water: 0, electricity: 0, extras: [] };
+      }
+      return state.monthlyFinance[monthKey];
+    }
+
+    /**
+     * Computes unit cost, actual used cost, % change vs previous purchase,
+     * latest unit price per item, and surge flags.
+     */
+    function computeAnalytics() {
+      const threshold = Number(state.surgeThreshold) || 5;
+      const sortedAsc = [...state.stockPurchases].sort(
+        (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)
+      );
+
+      const minCostMap = new Map();
+      const maxCostMap = new Map();
+
+      for (const p of sortedAsc) {
+        const unitCost = p.totalPrice / p.qty;
+        if (!minCostMap.has(p.item) || unitCost < minCostMap.get(p.item)) {
+          minCostMap.set(p.item, unitCost);
+        }
+        if (!maxCostMap.has(p.item) || unitCost > maxCostMap.get(p.item)) {
+          maxCostMap.set(p.item, unitCost);
+        }
+      }
+
+      const lastUnitCostMap = new Map();
+      const latestItemInfoMap = new Map();
+
+      const enrichedAsc = sortedAsc.map((p) => {
+        const unitCost = p.totalPrice / p.qty;
+        const effectiveUsedQty = (typeof p.usedQty === "number" && !isNaN(p.usedQty)) ? p.usedQty : p.qty;
+        const usedCost = unitCost * effectiveUsedQty;
+
+        const prevCost = lastUnitCostMap.get(p.item);
+        let pctChange = null;
+        if (typeof prevCost === "number" && prevCost > 0) {
+          pctChange = ((unitCost - prevCost) / prevCost) * 100;
+        }
+        lastUnitCostMap.set(p.item, unitCost);
+
+        const minVal = minCostMap.get(p.item);
+        const maxVal = maxCostMap.get(p.item);
+        const hasMultipleDistinct = Math.abs(maxVal - minVal) > 1e-6;
+        const isSurge = pctChange !== null && pctChange > threshold;
+
+        const enrichedRow = {
+          ...p,
+          unitCost,
+          effectiveUsedQty,
+          usedCost,
+          pctChange,
+          isSurge,
+          isMin: hasMultipleDistinct && Math.abs(unitCost - minVal) < 1e-6,
+          isMax: hasMultipleDistinct && Math.abs(unitCost - maxVal) < 1e-6
+        };
+
+        latestItemInfoMap.set(p.item, enrichedRow);
+        return enrichedRow;
+      });
+
+      return {
+        enrichedAsc,
+        enrichedDesc: [...enrichedAsc].reverse(),
+        minCostMap,
+        maxCostMap,
+        latestItemInfoMap
+      };
+    }
+
+    function renderAll() {
+      const monthKey = getCurrentMonth();
+      const mf = ensureMonthFinance(monthKey);
+      const { enrichedAsc, enrichedDesc, minCostMap, maxCostMap, latestItemInfoMap } = computeAnalytics();
+
+      // Update Mode Toggle UI
+      const isUsedMode = state.costMode === "used";
+      const btnPurchased = document.getElementById("modePurchasedBtn");
+      const btnUsed = document.getElementById("modeUsedBtn");
+      if (isUsedMode) {
+        btnUsed.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition bg-emerald-800 text-white shadow-xs";
+        btnPurchased.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition text-emerald-900 hover:bg-emerald-100/70";
+      } else {
+        btnPurchased.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition bg-emerald-800 text-white shadow-xs";
+        btnUsed.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition text-emerald-900 hover:bg-emerald-100/70";
+      }
+
+      document.getElementById("surgeThresholdInput").value = state.surgeThreshold;
+      document.getElementById("formMonthLabel").textContent = monthKey;
+
+      // Price Surge Alert Banner
+      const alertBox = document.getElementById("priceAlertBox");
+      const alertText = document.getElementById("priceAlertText");
+      const surgedLatestItems = [...latestItemInfoMap.values()].filter((row) => row.isSurge);
+
+      if (surgedLatestItems.length > 0) {
+        alertBox.className = "flex-1 flex items-start sm:items-center gap-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-950";
+        const details = surgedLatestItems
+          .map((r) => `<strong>${escapeHtml(r.item)}</strong> (+${r.pctChange.toFixed(1)}% เป็น ${formatUnitCost(r.unitCost)}/${escapeHtml(r.unit)})`)
+          .join(", ");
+        alertText.innerHTML = `พบวัตถุดิบล็อตล่าสุดราคาพุ่งเกิน ${state.surgeThreshold}%: ${details}`;
+      } else {
+        alertBox.className = "flex-1 flex items-start sm:items-center gap-3 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-emerald-950";
+        alertText.innerHTML = `ราคาวัตถุดิบล็อตล่าสุดทุกรายการอยู่ในเกณฑ์ปกติ (ไม่เกิน +${state.surgeThreshold}% จากรอบก่อนหน้า)`;
+      }
+
+      // Sync monthly finance inputs
+      document.getElementById("monthSalesInput").value = mf.sales || "";
+      document.getElementById("waterCostInput").value = mf.water || "";
+      document.getElementById("elecCostInput").value = mf.electricity || "";
+
+      // Render extra expenses list
+      const extraListEl = document.getElementById("extraCostList");
+      extraListEl.innerHTML = "";
+      let extrasTotal = 0;
+
+      if (!mf.extras || mf.extras.length === 0) {
+        extraListEl.innerHTML = `<div class="text-xs text-slate-400 italic py-1">ยังไม่มีรายจ่ายเพิ่มเติมในเดือนนี้</div>`;
+      } else {
+        mf.extras.forEach((ex) => {
+          extrasTotal += Number(ex.amount || 0);
+          const row = document.createElement("div");
+          row.className = "flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/70 px-3 py-2 rounded-xl text-xs sm:text-sm";
+          row.innerHTML = `
+            <span class="font-medium text-slate-700 truncate">${escapeHtml(ex.name)}</span>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="font-bold text-slate-900">${formatBaht(ex.amount)}</span>
+              <button type="button" data-del-extra="${ex.id}" class="px-2 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 transition">ลบ</button>
+            </div>
+          `;
+          extraListEl.appendChild(row);
+        });
+      }
+
+      // Calculate KPIs for selected month
+      const monthPurchases = enrichedAsc.filter((p) => p.date.startsWith(monthKey));
+      const purchasedSum = monthPurchases.reduce((sum, p) => sum + Number(p.totalPrice || 0), 0);
+      const usedSum = monthPurchases.reduce((sum, p) => sum + Number(p.usedCost || 0), 0);
+      const activeStockCost = isUsedMode ? usedSum : purchasedSum;
+
+      const waterVal = Number(mf.water || 0);
+      const elecVal = Number(mf.electricity || 0);
+      const overheadTotal = waterVal + elecVal + extrasTotal;
+      const salesVal = Number(mf.sales || 0);
+      const netProfit = salesVal - activeStockCost - overheadTotal;
+      const marginPct = salesVal > 0 ? (netProfit / salesVal) * 100 : 0;
+
+      document.getElementById("kpiSales").textContent = formatBaht(salesVal);
+      document.getElementById("kpiSalesSub").textContent = `ประจำเดือน ${monthKey}`;
+
+      document.getElementById("kpiStockLabel").textContent = isUsedMode
+        ? "ต้นทุนสต๊อก (ปริมาณใช้จริง)"
+        : "ต้นทุนสต๊อก (ยอดซื้อเข้า)";
+      document.getElementById("kpiStockCost").textContent = formatBaht(activeStockCost);
+      document.getElementById("kpiStockSub").textContent = isUsedMode
+        ? `ยอดซื้อเข้าทั้งเดือน ${formatBaht(purchasedSum)} (คงเหลือ ${formatBaht(Math.max(0, purchasedSum - usedSum))})`
+        : `ต้นทุนตามปริมาณใช้จริง ${formatBaht(usedSum)} (${monthPurchases.length} ล็อต)`;
+
+      document.getElementById("kpiOverhead").textContent = formatBaht(overheadTotal);
+      document.getElementById("kpiOverheadSub").textContent = `น้ำ ${formatBaht(waterVal)} · ไฟ ${formatBaht(elecVal)} · อื่นๆ ${formatBaht(extrasTotal)}`;
+
+      const netCard = document.getElementById("kpiNetCard");
+      const netProfitEl = document.getElementById("kpiNetProfit");
+      const profitBadge = document.getElementById("kpiProfitBadge");
+      const profitMarginEl = document.getElementById("kpiProfitMargin");
+
+      netProfitEl.textContent = formatBaht(netProfit);
+      profitMarginEl.textContent = `อัตรากำไรสุทธิ ${marginPct.toFixed(1)}% (ต้นทุนรวม ${formatBaht(activeStockCost + overheadTotal)})`;
+
+      if (netProfit >= 0) {
+        netCard.className = "bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 shadow-xs transition-colors";
+        netProfitEl.className = "text-2xl font-bold text-emerald-700 mt-1.5 tracking-tight";
+        profitBadge.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800";
+        profitBadge.textContent = "ได้กำไร";
+      } else {
+        netCard.className = "bg-white rounded-2xl p-4 sm:p-5 border border-rose-200 shadow-xs transition-colors";
+        netProfitEl.className = "text-2xl font-bold text-rose-600 mt-1.5 tracking-tight";
+        profitBadge.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800";
+        profitBadge.textContent = "ขาดทุน";
+      }
+
+      // Update item dropdowns and datalist
+      const uniqueItems = [...new Set(enrichedAsc.map((p) => p.item))];
+      const datalist = document.getElementById("itemSuggestions");
+      const defaultItems = ["เมล็ดกาแฟคั่วเข้ม", "นมสดพาสเจอร์ไรส์", "ผงมัทฉะแท้เกรดพิธีการ", "แป้งและช็อกโกแลต Hobo cookies"];
+      const allSuggestions = [...new Set([...defaultItems, ...uniqueItems])];
+      datalist.innerHTML = allSuggestions.map((i) => `<option value="${escapeHtml(i)}"></option>`).join("");
+
+      const chartSelect = document.getElementById("chartItemSelect");
+      const prevChartItem = chartSelect.value;
+      chartSelect.innerHTML = uniqueItems.map((i) => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join("");
+      if (uniqueItems.includes(prevChartItem)) {
+        chartSelect.value = prevChartItem;
+      } else if (uniqueItems.length > 0) {
+        chartSelect.value = uniqueItems[0];
+      }
+
+      const historyFilter = document.getElementById("historyFilterItem");
+      const prevFilter = historyFilter.value;
+      historyFilter.innerHTML = `<option value="ALL">แสดงทุกสินค้า (${enrichedDesc.length})</option>` +
+        uniqueItems.map((i) => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join("");
+      if (prevFilter === "ALL" || uniqueItems.includes(prevFilter)) {
+        historyFilter.value = prevFilter;
+      }
+
+      // Render Recipe & Break-Even Calculator
+      renderRecipeCalculator(uniqueItems, latestItemInfoMap, overheadTotal);
+
+      // Render Summary Table (Min vs Max per item)
+      const summaryBody = document.getElementById("summaryTableBody");
+      summaryBody.innerHTML = "";
+      if (uniqueItems.length === 0) {
+        summaryBody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400">ยังไม่มีข้อมูลการซื้อสต๊อก</td></tr>`;
+      } else {
+        uniqueItems.forEach((itemName) => {
+          const rows = enrichedAsc.filter((r) => r.item === itemName);
+          const unit = rows[0].unit;
+          const minC = minCostMap.get(itemName);
+          const maxC = maxCostMap.get(itemName);
+          const spreadPct = minC > 0 ? ((maxC - minC) / minC) * 100 : 0;
+          const latest = rows[rows.length - 1];
+
+          let latestHtml = `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">ซื้อครั้งแรก</span>`;
+          if (latest.pctChange !== null) {
+            if (latest.isSurge) {
+              latestHtml = `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">พุ่ง +${latest.pctChange.toFixed(1)}%</span>`;
+            } else if (latest.pctChange > 0.01) {
+              latestHtml = `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">ขึ้น +${latest.pctChange.toFixed(1)}%</span>`;
+            } else if (latest.pctChange < -0.01) {
+              latestHtml = `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">ลง ${latest.pctChange.toFixed(1)}%</span>`;
+            } else {
+              latestHtml = `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">ราคาคงที่ 0.0%</span>`;
+            }
+          }
+
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-emerald-50/30 transition-colors";
+          tr.innerHTML = `
+            <td class="py-3 px-3.5 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(itemName)}</td>
+            <td class="py-3 px-3.5 text-slate-600 whitespace-nowrap">${rows.length} ครั้ง</td>
+            <td class="py-3 px-3.5 whitespace-nowrap">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                ${formatUnitCost(minC)} / ${escapeHtml(unit)}
+              </span>
+            </td>
+            <td class="py-3 px-3.5 whitespace-nowrap">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200/80">
+                ${formatUnitCost(maxC)} / ${escapeHtml(unit)}
+              </span>
+            </td>
+            <td class="py-3 px-3.5 font-semibold text-slate-700 whitespace-nowrap">+${spreadPct.toFixed(1)}%</td>
+            <td class="py-3 px-3.5 whitespace-nowrap">${latestHtml}</td>
+          `;
+          summaryBody.appendChild(tr);
+        });
+      }
+
+      // Render Purchase History Table with Inline Editable Used Quantity
+      const filterItemVal = historyFilter.value;
+      const filteredHistory = filterItemVal === "ALL"
+        ? enrichedDesc
+        : enrichedDesc.filter((p) => p.item === filterItemVal);
+
+      const historyBody = document.getElementById("historyTableBody");
+      historyBody.innerHTML = "";
+      if (filteredHistory.length === 0) {
+        historyBody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-slate-400">ไม่พบรายการซื้อสต๊อก</td></tr>`;
+      } else {
+        filteredHistory.forEach((p) => {
+          let pctCell = `<span class="text-slate-400 text-xs">รอบแรก</span>`;
+          if (p.pctChange !== null) {
+            if (p.pctChange > 0.01) {
+              pctCell = `<span class="font-bold text-rose-600">+${p.pctChange.toFixed(1)}%</span>`;
+            } else if (p.pctChange < -0.01) {
+              pctCell = `<span class="font-bold text-emerald-700">${p.pctChange.toFixed(1)}%</span>`;
+            } else {
+              pctCell = `<span class="font-medium text-slate-500">0.0%</span>`;
+            }
+          }
+
+          const badges = [];
+          if (p.isSurge) {
+            badges.push(`<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">ขึ้นเกินเกณฑ์</span>`);
+          }
+          if (p.isMax) {
+            badges.push(`<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">สูงสุด</span>`);
+          }
+          if (p.isMin) {
+            badges.push(`<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">ต่ำสุด</span>`);
+          }
+          if (badges.length === 0) {
+            badges.push(`<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500">ปกติ</span>`);
+          }
+
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-slate-50/80 transition-colors";
+          tr.innerHTML = `
+            <td class="py-2.5 px-3.5 text-slate-600 whitespace-nowrap">${escapeHtml(p.date)}</td>
+            <td class="py-2.5 px-3.5 font-semibold text-slate-900 whitespace-nowrap">${escapeHtml(p.item)}</td>
+            <td class="py-2.5 px-3.5 text-slate-700 whitespace-nowrap">${formatBaht(p.totalPrice)}</td>
+            <td class="py-2.5 px-3.5 whitespace-nowrap">
+              <div class="flex items-center gap-1.5 text-xs">
+                <span class="text-slate-600">ซื้อ ${Number(p.qty).toLocaleString("th-TH")}</span>
+                <span class="text-slate-300">|</span>
+                <label class="inline-flex items-center gap-1 text-emerald-900 font-semibold">
+                  ใช้:
+                  <input type="number" step="0.01" min="0" value="${p.effectiveUsedQty}" data-edit-used="${p.id}" aria-label="ปริมาณที่ใช้จริง" class="w-16 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50/40 text-xs font-bold text-emerald-950 focus:outline-none focus:border-emerald-700" />
+                </label>
+                <span class="text-slate-500">${escapeHtml(p.unit)}</span>
+              </div>
+            </td>
+            <td class="py-2.5 px-3.5 font-bold text-emerald-950 whitespace-nowrap">${formatUnitCost(p.unitCost)} <span class="font-normal text-slate-400">/ ${escapeHtml(p.unit)}</span></td>
+            <td class="py-2.5 px-3.5 whitespace-nowrap">${pctCell}</td>
+            <td class="py-2.5 px-3.5 whitespace-nowrap space-x-1">${badges.join(" ")}</td>
+            <td class="py-2.5 px-3.5 whitespace-nowrap text-right">
+              <button type="button" data-del-stock="${p.id}" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 transition">ลบ</button>
+            </td>
+          `;
+          historyBody.appendChild(tr);
+        });
+      }
+
+      // Draw native responsive HTML5 Canvas charts
+      drawUnitCostChart(enrichedAsc, chartSelect.value);
+      drawMonthlyProfitChart(enrichedAsc);
+    }
+
+    /**
+     * Renders Cost Per Serving & Monthly Break-Even Calculator
+     */
+    function renderRecipeCalculator(uniqueItems, latestItemInfoMap, monthlyOverhead) {
+      const ingSelect = document.getElementById("recipeIngSelect");
+      const prevIng = ingSelect.value;
+      ingSelect.innerHTML = uniqueItems
+        .map((i) => {
+          const info = latestItemInfoMap.get(i);
+          const unitLabel = info ? `(${formatUnitCost(info.unitCost)}/${info.unit})` : "";
+          return `<option value="${escapeHtml(i)}">${escapeHtml(i)} ${escapeHtml(unitLabel)}</option>`;
+        })
+        .join("");
+      if (uniqueItems.includes(prevIng)) {
+        ingSelect.value = prevIng;
+      }
+
+      document.getElementById("recipeMenuName").value = state.recipe.menuName;
+      document.getElementById("recipeSellingPrice").value = state.recipe.sellingPrice;
+
+      const listEl = document.getElementById("recipeIngList");
+      listEl.innerHTML = "";
+      let servingCost = 0;
+
+      if (!state.recipe.ingredients || state.recipe.ingredients.length === 0) {
+        listEl.innerHTML = `<div class="text-xs text-slate-400 italic py-2">ยังไม่มีส่วนผสมในสูตร กดเพิ่มวัตถุดิบด้านบนเพื่อคำนวณต้นทุนต่อแก้ว/ต่อชิ้น</div>`;
+      } else {
+        state.recipe.ingredients.forEach((ing, idx) => {
+          const info = latestItemInfoMap.get(ing.item);
+          const unitCost = info ? info.unitCost : 0;
+          const unitName = info ? info.unit : "หน่วย";
+          const lineCost = unitCost * Number(ing.usage || 0);
+          servingCost += lineCost;
+
+          const row = document.createElement("div");
+          row.className = "flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/70 px-3 py-2 rounded-xl text-xs sm:text-sm";
+          row.innerHTML = `
+            <div class="truncate">
+              <span class="font-semibold text-slate-800">${escapeHtml(ing.item)}</span>
+              <span class="text-slate-500 ml-1">(${Number(ing.usage).toLocaleString("th-TH")} ${escapeHtml(unitName)} × ${formatUnitCost(unitCost)})</span>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="font-bold text-emerald-900">${formatBaht(lineCost)}</span>
+              <button type="button" data-del-recipe-ing="${idx}" class="px-2 py-0.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 transition">ลบ</button>
+            </div>
+          `;
+          listEl.appendChild(row);
+        });
+      }
+
+      const sellPrice = Number(state.recipe.sellingPrice || 0);
+      const grossProfitPerUnit = sellPrice - servingCost;
+      const grossMarginPct = sellPrice > 0 ? (grossProfitPerUnit / sellPrice) * 100 : 0;
+
+      document.getElementById("beMenuTitle").textContent = state.recipe.menuName || "เมนูร้าน hugoe";
+      document.getElementById("beUnitCost").textContent = formatBaht(servingCost);
+
+      const gpEl = document.getElementById("beGrossProfit");
+      gpEl.textContent = formatBaht(grossProfitPerUnit);
+      gpEl.className = grossProfitPerUnit >= 0
+        ? "text-xl font-bold text-emerald-300 mt-0.5"
+        : "text-xl font-bold text-rose-300 mt-0.5";
+
+      document.getElementById("beMarginBadge").textContent = `กำไรขั้นต้น ${grossMarginPct.toFixed(1)}%`;
+      document.getElementById("beFixedCostLabel").textContent = formatBaht(monthlyOverhead);
+
+      const unitsEl = document.getElementById("beUnitsNeeded");
+      const dailyEl = document.getElementById("beDailyHint");
+
+      if (grossProfitPerUnit <= 0) {
+        unitsEl.textContent = "ราคาขายต่ำกว่าต้นทุน!";
+        unitsEl.className = "text-lg font-bold text-rose-300";
+        dailyEl.textContent = "ควรปรับราคาขายหรือลดปริมาณวัตถุดิบต่อเสิร์ฟ";
+      } else {
+        const neededUnits = Math.ceil(monthlyOverhead / grossProfitPerUnit);
+        const perDay = Math.ceil(neededUnits / 30);
+        unitsEl.textContent = `${neededUnits.toLocaleString("th-TH")} แก้ว/ชิ้น`;
+        unitsEl.className = "text-2xl font-bold text-amber-300";
+        dailyEl.textContent = `เฉลี่ยวันละ ~${perDay.toLocaleString("th-TH")} แก้ว/ชิ้น (คิดจาก 30 วัน)`;
+      }
+    }
+
+    /**
+     * Native High-DPI HTML5 Canvas Line Chart for Unit Cost Trends
+     */
+    function drawUnitCostChart(enrichedAsc, selectedItem) {
+      const canvas = document.getElementById("unitCostCanvas");
+      const container = canvas.parentElement;
+      const dpr = window.devicePixelRatio || 1;
+      const width = container.clientWidth - 16;
+      const height = container.clientHeight - 16;
+      if (width <= 0 || height <= 0) return;
+
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, width, height);
+
+      const rows = enrichedAsc.filter((r) => r.item === selectedItem);
+      const summaryEl = document.getElementById("itemExtremesSummary");
+
+      if (rows.length === 0) {
+        summaryEl.textContent = "ยังไม่มีข้อมูลสินค้านี้";
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "13px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("ยังไม่มีข้อมูลการซื้อสินค้านี้", width / 2, height / 2);
+        return;
+      }
+
+      const minRow = rows.reduce((a, b) => (a.unitCost < b.unitCost ? a : b));
+      const maxRow = rows.reduce((a, b) => (a.unitCost > b.unitCost ? a : b));
+      summaryEl.textContent = `ต่ำสุด ${formatUnitCost(minRow.unitCost)} (${minRow.date}) · สูงสุด ${formatUnitCost(maxRow.unitCost)} (${maxRow.date})`;
+
+      const pad = { top: 28, right: 24, bottom: 34, left: 56 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      const values = rows.map((r) => r.unitCost);
+      let minVal = Math.min(...values);
+      let maxVal = Math.max(...values);
+      if (Math.abs(maxVal - minVal) < 1e-6) {
+        minVal = minVal * 0.85;
+        maxVal = maxVal * 1.15 || 1;
+      } else {
+        const margin = (maxVal - minVal) * 0.22;
+        minVal = Math.max(0, minVal - margin);
+        maxVal = maxVal + margin;
+      }
+
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#64748b";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+
+      const gridSteps = 4;
+      for (let i = 0; i <= gridSteps; i++) {
+        const ratio = i / gridSteps;
+        const y = pad.top + plotH - ratio * plotH;
+        const val = minVal + ratio * (maxVal - minVal);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+
+        const labelText = val < 1 ? val.toFixed(3) : val.toFixed(2);
+        ctx.fillText("฿" + labelText, pad.left - 8, y);
+      }
+
+      const points = rows.map((r, idx) => {
+        const x = rows.length === 1
+          ? pad.left + plotW / 2
+          : pad.left + (idx / (rows.length - 1)) * plotW;
+        const y = pad.top + plotH - ((r.unitCost - minVal) / (maxVal - minVal)) * plotH;
+        return { x, y, row: r };
+      });
+
+      if (points.length > 1) {
+        const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+        grad.addColorStop(0, "rgba(16, 118, 86, 0.22)");
+        grad.addColorStop(1, "rgba(16, 118, 86, 0.0)");
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, pad.top + plotH);
+        points.forEach((pt) => ctx.lineTo(pt.x, pt.y));
+        ctx.lineTo(points[points.length - 1].x, pad.top + plotH);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        points.forEach((pt) => ctx.lineTo(pt.x, pt.y));
+        ctx.strokeStyle = "#065f46";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+
+      points.forEach((pt) => {
+        const isMin = pt.row === minRow && rows.length > 1;
+        const isMax = pt.row === maxRow && rows.length > 1;
+        const color = isMax ? "#e11d48" : isMin ? "#059669" : "#1e293b";
+
+        if (isMin || isMax) {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
+          ctx.fillStyle = isMax ? "rgba(225, 29, 72, 0.16)" : "rgba(5, 150, 105, 0.18)";
+          ctx.fill();
+        }
+
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        const valLabel = pt.row.unitCost < 1 ? "฿" + pt.row.unitCost.toFixed(3) : "฿" + pt.row.unitCost.toFixed(2);
+        ctx.fillText(valLabel, pt.x, pt.y - 8);
+
+        ctx.fillStyle = "#64748b";
+        ctx.font = "10.5px sans-serif";
+        ctx.textBaseline = "top";
+        ctx.fillText(pt.row.date.slice(5), pt.x, pad.top + plotH + 8);
+      });
+    }
+
+    /**
+     * Native High-DPI HTML5 Canvas Grouped Bar Chart for Monthly Sales vs Total Cost vs Net Profit
+     */
+    function drawMonthlyProfitChart(enrichedAsc) {
+      const canvas = document.getElementById("monthlyProfitCanvas");
+      const container = canvas.parentElement;
+      const dpr = window.devicePixelRatio || 1;
+      const width = container.clientWidth - 16;
+      const height = container.clientHeight - 16;
+      if (width <= 0 || height <= 0) return;
+
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, width, height);
+
+      const isUsedMode = state.costMode === "used";
+      document.getElementById("chartModeCaption").textContent = isUsedMode
+        ? "โหมด: คิดตามปริมาณสต๊อกที่ใช้จริง + ค่าน้ำค่าไฟ + รายจ่ายอื่น"
+        : "โหมด: คิดตามยอดซื้อสต๊อกเข้า + ค่าน้ำค่าไฟ + รายจ่ายอื่น";
+
+      const monthsSet = new Set([
+        ...Object.keys(state.monthlyFinance),
+        ...enrichedAsc.map((p) => p.date.slice(0, 7))
+      ]);
+      const months = [...monthsSet].sort().slice(-6);
+      if (months.length === 0) return;
+
+      const records = months.map((m) => {
+        const mf = state.monthlyFinance[m] || { sales: 0, water: 0, electricity: 0, extras: [] };
+        const extrasSum = (mf.extras || []).reduce((s, e) => s + Number(e.amount || 0), 0);
+        const stockSum = enrichedAsc
+          .filter((p) => p.date.startsWith(m))
+          .reduce((s, p) => s + Number(isUsedMode ? p.usedCost : p.totalPrice), 0);
+        const totalCost = stockSum + Number(mf.water || 0) + Number(mf.electricity || 0) + extrasSum;
+        const sales = Number(mf.sales || 0);
+        const profit = sales - totalCost;
+        return { month: m, sales, totalCost, profit };
+      });
+
+      const pad = { top: 24, right: 18, bottom: 34, left: 58 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      const allVals = records.flatMap((r) => [r.sales, r.totalCost, r.profit, 0]);
+      const maxVal = Math.max(...allVals, 1000) * 1.15;
+      const minVal = Math.min(...allVals, 0) * 1.15;
+      const range = maxVal - minVal || 1;
+      const zeroY = pad.top + plotH - ((0 - minVal) / range) * plotH;
+
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#64748b";
+      ctx.font = "10.5px sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+
+      const steps = 4;
+      for (let i = 0; i <= steps; i++) {
+        const ratio = i / steps;
+        const y = pad.top + plotH - ratio * plotH;
+        const val = minVal + ratio * range;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+
+        const shortVal = Math.abs(val) >= 1000 ? (val / 1000).toFixed(0) + "k" : val.toFixed(0);
+        ctx.fillText("฿" + shortVal, pad.left - 8, y);
+      }
+
+      ctx.strokeStyle = "#94a3b8";
+      ctx.beginPath();
+      ctx.moveTo(pad.left, zeroY);
+      ctx.lineTo(pad.left + plotW, zeroY);
+      ctx.stroke();
+
+      const groupWidth = plotW / records.length;
+      const barWidth = Math.min(24, (groupWidth * 0.72) / 3);
+      const gap = 3;
+
+      records.forEach((rec, idx) => {
+        const centerX = pad.left + groupWidth * idx + groupWidth / 2;
+        const totalGroupW = barWidth * 3 + gap * 2;
+        const startX = centerX - totalGroupW / 2;
+
+        const bars = [
+          { val: rec.sales, color: "#0d9488" },
+          { val: rec.totalCost, color: "#f59e0b" },
+          { val: rec.profit, color: rec.profit >= 0 ? "#065f46" : "#e11d48" }
+        ];
+
+        bars.forEach((b, bIdx) => {
+          const bx = startX + bIdx * (barWidth + gap);
+          const valY = pad.top + plotH - ((b.val - minVal) / range) * plotH;
+          const topY = Math.min(zeroY, valY);
+          const barH = Math.max(2, Math.abs(zeroY - valY));
+
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.roundRect(bx, topY, barWidth, barH, 3);
+          ctx.fill();
+        });
+
+        ctx.fillStyle = "#475569";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(rec.month, centerX, pad.top + plotH + 8);
+      });
+    }
+
+    function updateLiveUnitPreview() {
+      const price = parseFloat(document.getElementById("stockTotalPrice").value);
+      const qty = parseFloat(document.getElementById("stockQty").value);
+      const unit = document.getElementById("stockUnit").value || "หน่วย";
+      const badge = document.getElementById("liveUnitPreview");
+      if (price > 0 && qty > 0) {
+        badge.textContent = `ต่อหน่วย: ${formatUnitCost(price / qty)} / ${unit}`;
+      } else {
+        badge.textContent = `ต่อหน่วย: ฿0.00 / ${unit}`;
+      }
+    }
+
+    // Initialize default inputs
+    document.getElementById("stockDate").value = "2026-12-06";
+    document.getElementById("selectedMonth").value = "2026-12";
+
+    // Cost Mode Toggle Listeners
+    document.getElementById("modePurchasedBtn").addEventListener("click", () => {
+      state.costMode = "purchased";
+      saveState();
+      renderAll();
+      showToast("เปลี่ยนเป็นโหมดคิดตามยอดซื้อเข้าเดือนนี้");
+    });
+
+    document.getElementById("modeUsedBtn").addEventListener("click", () => {
+      state.costMode = "used";
+      saveState();
+      renderAll();
+      showToast("เปลี่ยนเป็นโหมดคิดตามปริมาณสต๊อกที่ใช้จริง");
+    });
+
+    // Surge Threshold Listener
+    document.getElementById("surgeThresholdInput").addEventListener("input", (e) => {
+      const val = parseFloat(e.target.value);
+      if (val > 0) {
+        state.surgeThreshold = val;
+        saveState();
+        renderAll();
+      }
+    });
+
+    // Form 1 Submit: Add Stock Purchase
+    document.getElementById("stockForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const date = document.getElementById("stockDate").value;
+      const item = document.getElementById("stockItem").value.trim();
+      const totalPrice = parseFloat(document.getElementById("stockTotalPrice").value);
+      const qty = parseFloat(document.getElementById("stockQty").value);
+      const usedInputVal = document.getElementById("stockUsedQty").value;
+      const usedQty = usedInputVal === "" ? qty : parseFloat(usedInputVal);
+      const unit = document.getElementById("stockUnit").value.trim() || "ชิ้น";
+
+      if (!date || !item || isNaN(totalPrice) || totalPrice <= 0 || isNaN(qty) || qty <= 0) {
+        showToast("กรุณากรอกข้อมูลการซื้อให้ครบถ้วน", true);
+        return;
+      }
+
+      state.stockPurchases.push({
+        id: "p_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+        date,
+        item,
+        totalPrice,
+        qty,
+        usedQty: isNaN(usedQty) || usedQty < 0 ? qty : usedQty,
+        unit
+      });
+      saveState();
+
+      document.getElementById("selectedMonth").value = date.slice(0, 7);
+      document.getElementById("chartItemSelect").value = item;
+      document.getElementById("stockTotalPrice").value = "";
+      document.getElementById("stockQty").value = "";
+      document.getElementById("stockUsedQty").value = "";
+      updateLiveUnitPreview();
+      renderAll();
+      showToast(`บันทึกล็อต "${item}" เรียบร้อยแล้ว`);
+    });
+
+    // Live input listeners for unit cost preview
+    ["stockTotalPrice", "stockQty", "stockUnit"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", updateLiveUnitPreview);
+      document.getElementById(id).addEventListener("change", updateLiveUnitPreview);
+    });
+
+    // Quick fill chips
+    document.querySelectorAll(".quick-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("stockItem").value = btn.getAttribute("data-quick-item");
+        document.getElementById("stockQty").value = btn.getAttribute("data-quick-qty");
+        document.getElementById("stockUnit").value = btn.getAttribute("data-quick-unit");
+        document.getElementById("stockTotalPrice").focus();
+        updateLiveUnitPreview();
+      });
+    });
+
+    // Form 2 Live Inputs: Sales, Water, Electricity
+    ["monthSalesInput", "waterCostInput", "elecCostInput"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => {
+        const mf = ensureMonthFinance(getCurrentMonth());
+        mf.sales = parseFloat(document.getElementById("monthSalesInput").value) || 0;
+        mf.water = parseFloat(document.getElementById("waterCostInput").value) || 0;
+        mf.electricity = parseFloat(document.getElementById("elecCostInput").value) || 0;
+        saveState();
+        renderAll();
+      });
+    });
+
+    // Form 2 Submit: Add Extra Monthly Expense
+    document.getElementById("extraCostForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("extraName").value.trim();
+      const amount = parseFloat(document.getElementById("extraAmount").value);
+      if (!name || isNaN(amount) || amount <= 0) {
+        showToast("กรุณากรอกชื่อรายจ่ายและจำนวนเงินให้ถูกต้อง", true);
+        return;
+      }
+      const mf = ensureMonthFinance(getCurrentMonth());
+      mf.extras = mf.extras || [];
+      mf.extras.push({ id: "ex_" + Date.now(), name, amount });
+      saveState();
+      document.getElementById("extraName").value = "";
+      document.getElementById("extraAmount").value = "";
+      renderAll();
+      showToast(`เพิ่มรายจ่าย "${name}" แล้ว`);
+    });
+
+    // Section 3: Recipe Calculator Listeners
+    document.getElementById("recipeMenuName").addEventListener("input", (e) => {
+      state.recipe.menuName = e.target.value;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById("recipeSellingPrice").addEventListener("input", (e) => {
+      state.recipe.sellingPrice = parseFloat(e.target.value) || 0;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById("recipeAddIngForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const item = document.getElementById("recipeIngSelect").value;
+      const usage = parseFloat(document.getElementById("recipeIngUsage").value);
+      if (!item || isNaN(usage) || usage <= 0) return;
+
+      const existing = state.recipe.ingredients.find((ing) => ing.item === item);
+      if (existing) {
+        existing.usage = usage;
+      } else {
+        state.recipe.ingredients.push({ item, usage });
+      }
+      saveState();
+      renderAll();
+      showToast(`อัปเดตส่วนผสม "${item}" ในสูตรแล้ว`);
+    });
+
+    document.querySelectorAll(".recipe-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const preset = btn.getAttribute("data-preset");
+        if (preset === "iced_latte") {
+          state.recipe = {
+            menuName: "ลาเต้เย็น 16 ออนซ์ hugoe",
+            sellingPrice: 65,
+            ingredients: [
+              { item: "เมล็ดกาแฟคั่วเข้ม", usage: 18 },
+              { item: "นมสดพาสเจอร์ไรส์", usage: 150 }
+            ]
+          };
+        } else if (preset === "matcha_latte") {
+          state.recipe = {
+            menuName: "มัทฉะลาเต้เย็น hugoe",
+            sellingPrice: 75,
+            ingredients: [
+              { item: "ผงมัทฉะแท้เกรดพิธีการ", usage: 5 },
+              { item: "นมสดพาสเจอร์ไรส์", usage: 160 }
+            ]
+          };
+        } else if (preset === "hobo_cookie") {
+          state.recipe = {
+            menuName: "Hobo cookies (1 ชิ้น)",
+            sellingPrice: 55,
+            ingredients: [
+              { item: "แป้งและช็อกโกแลต Hobo cookies", usage: 75 }
+            ]
+          };
+        }
+        saveState();
+        renderAll();
+        showToast(`โหลดสูตร "${state.recipe.menuName}" แล้ว`);
+      });
+    });
+
+    // Inline edit of usedQty inside Purchase History Table
+    document.addEventListener("change", (e) => {
+      const editUsedId = e.target.getAttribute("data-edit-used");
+      if (editUsedId) {
+        const newUsed = parseFloat(e.target.value);
+        const target = state.stockPurchases.find((p) => p.id === editUsedId);
+        if (target && !isNaN(newUsed) && newUsed >= 0) {
+          target.usedQty = newUsed;
+          saveState();
+          renderAll();
+          showToast(`อัปเดตปริมาณใช้จริงของ "${target.item}" แล้ว`);
+        }
+      }
+    });
+
+    // Event delegation for Delete buttons
+    document.addEventListener("click", (e) => {
+      const delStockId = e.target.getAttribute("data-del-stock");
+      if (delStockId) {
+        state.stockPurchases = state.stockPurchases.filter((p) => p.id !== delStockId);
+        saveState();
+        renderAll();
+        showToast("ลบรายการซื้อสต๊อกแล้ว");
+        return;
+      }
+
+      const delExtraId = e.target.getAttribute("data-del-extra");
+      if (delExtraId) {
+        const mf = ensureMonthFinance(getCurrentMonth());
+        mf.extras = (mf.extras || []).filter((ex) => ex.id !== delExtraId);
+        saveState();
+        renderAll();
+        showToast("ลบรายการค่าใช้จ่ายเพิ่มเติมแล้ว");
+        return;
+      }
+
+      const delRecipeIdx = e.target.getAttribute("data-del-recipe-ing");
+      if (delRecipeIdx !== null) {
+        state.recipe.ingredients.splice(Number(delRecipeIdx), 1);
+        saveState();
+        renderAll();
+      }
+    });
+
+    // One-Click Copy Summary for LINE (using textarea + execCommand for reliable iframe/mobile support)
+    document.getElementById("copyLineBtn").addEventListener("click", () => {
+      const monthKey = getCurrentMonth();
+      const mf = ensureMonthFinance(monthKey);
+      const { enrichedAsc } = computeAnalytics();
+      const isUsedMode = state.costMode === "used";
+
+      const monthPurchases = enrichedAsc.filter((p) => p.date.startsWith(monthKey));
+      const purchasedSum = monthPurchases.reduce((sum, p) => sum + Number(p.totalPrice || 0), 0);
+      const usedSum = monthPurchases.reduce((sum, p) => sum + Number(p.usedCost || 0), 0);
+      const activeStockCost = isUsedMode ? usedSum : purchasedSum;
+
+      const extrasSum = (mf.extras || []).reduce((s, e) => s + Number(e.amount || 0), 0);
+      const waterVal = Number(mf.water || 0);
+      const elecVal = Number(mf.electricity || 0);
+      const overheadTotal = waterVal + elecVal + extrasSum;
+      const salesVal = Number(mf.sales || 0);
+      const netProfit = salesVal - activeStockCost - overheadTotal;
+      const marginPct = salesVal > 0 ? (netProfit / salesVal) * 100 : 0;
+
+      // Find top surged items in this month or overall
+      const monthSurges = monthPurchases
+        .filter((p) => p.pctChange !== null && p.pctChange > 0)
+        .sort((a, b) => b.pctChange - a.pctChange);
+
+      const surgeLines = monthSurges.length > 0
+        ? monthSurges.slice(0, 3).map((s) => `• ${s.item}: +${s.pctChange.toFixed(1)}% (${formatUnitCost(s.unitCost)}/${s.unit})`).join("\n")
+        : "• ไม่มีรายการวัตถุดิบปรับขึ้นราคาในเดือนนี้";
+
+      const summaryText = [
+        `📊 สรุปต้นทุนและกำไรร้าน hugoe (${monthKey})`,
+        `โหมดคำนวณ: ${isUsedMode ? "ตามปริมาณใช้จริง" : "ตามยอดซื้อเข้าเดือนนี้"}`,
+        `━━━━━━━━━━━━━━`,
+        `💰 ยอดขายรวม: ${formatBaht(salesVal)}`,
+        `📦 ต้นทุนสต๊อก: ${formatBaht(activeStockCost)}`,
+        `💧 ค่าน้ำ: ${formatBaht(waterVal)} | ⚡ ค่าไฟ: ${formatBaht(elecVal)}`,
+        `🧾 รายจ่ายอื่นๆ: ${formatBaht(extrasSum)}`,
+        `━━━━━━━━━━━━━━`,
+        `${netProfit >= 0 ? "✅ กำไรสุทธิ" : "⚠️ ขาดทุนสุทธิ"}: ${formatBaht(netProfit)} (${marginPct.toFixed(1)}%)`,
+        ``,
+        `📈 วัตถุดิบที่ราคาปรับขึ้นสูงสุด:`,
+        surgeLines
+      ].join("\n");
+
+      const tempArea = document.createElement("textarea");
+      tempArea.value = summaryText;
+      tempArea.style.position = "fixed";
+      tempArea.style.opacity = "0";
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      try {
+        document.execCommand("copy");
+        showToast("คัดลอกสรุปยอดส่ง LINE เรียบร้อยแล้ว!");
+      } catch (err) {
+        showToast("ไม่สามารถคัดลอกข้อความอัตโนมัติได้", true);
+      }
+      document.body.removeChild(tempArea);
+    });
+
+    // Selectors & Filters
+    document.getElementById("selectedMonth").addEventListener("change", renderAll);
+    document.getElementById("chartItemSelect").addEventListener("change", renderAll);
+    document.getElementById("historyFilterItem").addEventListener("change", renderAll);
+
+    // Export JSON
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      try {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `hugoe-cost-profit-${getCurrentMonth()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("ส่งออกไฟล์สำรอง .JSON เรียบร้อย");
+      } catch (err) {
+        showToast("เกิดข้อผิดพลาดในการส่งออก .JSON", true);
+      }
+    });
+
+    // Import JSON
+    document.getElementById("importJsonBtn").addEventListener("click", () => {
+      document.getElementById("jsonFileInput").click();
+    });
+
+    document.getElementById("jsonFileInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (parsed && Array.isArray(parsed.stockPurchases)) {
+            state = {
+              costMode: parsed.costMode === "used" ? "used" : "purchased",
+              surgeThreshold: Number(parsed.surgeThreshold) > 0 ? Number(parsed.surgeThreshold) : 5,
+              stockPurchases: parsed.stockPurchases,
+              monthlyFinance: parsed.monthlyFinance || {},
+              recipe: parsed.recipe || JSON.parse(JSON.stringify(DEFAULT_STATE.recipe))
+            };
+            saveState();
+            renderAll();
+            showToast("นำเข้าข้อมูลจากไฟล์ .JSON สำเร็จ");
+          } else {
+            showToast("รูปแบบไฟล์ .JSON ไม่ถูกต้อง", true);
+          }
+        } catch (err) {
+          showToast("ไม่สามารถอ่านไฟล์ .JSON ได้", true);
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    // Export Summary Image (.PNG) rendered cleanly via offscreen Canvas
+    document.getElementById("exportPngBtn").addEventListener("click", () => {
+      try {
+        const monthKey = getCurrentMonth();
+        const mf = ensureMonthFinance(monthKey);
+        const { enrichedAsc } = computeAnalytics();
+        const isUsedMode = state.costMode === "used";
+
+        const monthPurchases = enrichedAsc.filter((p) => p.date.startsWith(monthKey));
+        const stockSum = monthPurchases.reduce((s, p) => s + Number(isUsedMode ? p.usedCost : p.totalPrice), 0);
+        const extrasSum = (mf.extras || []).reduce((s, e) => s + Number(e.amount || 0), 0);
+        const overhead = Number(mf.water || 0) + Number(mf.electricity || 0) + extrasSum;
+        const sales = Number(mf.sales || 0);
+        const net = sales - stockSum - overhead;
+
+        const outCanvas = document.createElement("canvas");
+        outCanvas.width = 900;
+        outCanvas.height = 540;
+        const ctx = outCanvas.getContext("2d");
+
+        ctx.fillStyle = "#f4f7f5";
+        ctx.fillRect(0, 0, 900, 540);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.roundRect(32, 32, 836, 476, 20);
+        ctx.fill();
+        ctx.strokeStyle = "#d1fae5";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#064e3b";
+        ctx.font = "bold 26px sans-serif";
+        ctx.fillText(`hugoe Cost & Profit Summary (${monthKey})`, 64, 88);
+
+        ctx.fillStyle = "#64748b";
+        ctx.font = "15px sans-serif";
+        ctx.fillText(`โหมดคำนวณ: ${isUsedMode ? "ตามปริมาณใช้จริง" : "ตามยอดซื้อเข้าเดือนนี้"} · สรุปรายรับ ต้นทุน และกำไรสุทธิ`, 64, 118);
+
+        const items = [
+          { label: "ยอดขายรวมประจำเดือน", val: formatBaht(sales), color: "#0f766e" },
+          { label: `ต้นทุนสต๊อก (${isUsedMode ? "ตามใช้จริง" : "ตามยอดซื้อเข้า"})`, val: formatBaht(stockSum), color: "#b45309" },
+          { label: "ค่าน้ำ + ค่าไฟ + รายจ่ายอื่นๆ", val: formatBaht(overhead), color: "#c2410c" },
+          { label: "กำไรสุทธิประจำเดือน", val: formatBaht(net), color: net >= 0 ? "#047857" : "#be123c" }
+        ];
+
+        items.forEach((it, i) => {
+          const y = 165 + i * 74;
+          ctx.fillStyle = "#f8fafc";
+          ctx.beginPath();
+          ctx.roundRect(64, y, 772, 58, 12);
+          ctx.fill();
+
+          ctx.fillStyle = "#334155";
+          ctx.font = "600 17px sans-serif";
+          ctx.fillText(it.label, 84, y + 35);
+
+          ctx.fillStyle = it.color;
+          ctx.font = "bold 22px sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText(it.val, 816, y + 36);
+          ctx.textAlign = "left";
+        });
+
+        const link = document.createElement("a");
+        link.download = `hugoe-profit-summary-${monthKey}.png`;
+        link.href = outCanvas.toDataURL("image/png");
+        link.click();
+        showToast("บันทึกภาพสรุป .PNG เรียบร้อยแล้ว");
+      } catch (err) {
+        showToast("ไม่สามารถสร้างภาพ .PNG ได้", true);
+      }
+    });
+
+    // Reset Demo Data
+    document.getElementById("resetDemoBtn").addEventListener("click", () => {
+      state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      saveState();
+      document.getElementById("selectedMonth").value = "2026-12";
+      renderAll();
+      showToast("รีเซ็ตข้อมูลตัวอย่างเริ่มต้นเรียบร้อย");
+    });
+
+    // Responsive redraw on window resize
+    window.addEventListener("resize", () => {
+      const { enrichedAsc } = computeAnalytics();
+      drawUnitCostChart(enrichedAsc, document.getElementById("chartItemSelect").value);
+      drawMonthlyProfitChart(enrichedAsc);
+    });
+
+    // Initial render
+    window.addEventListener("load", renderAll);
+    renderAll();
+  </script>
+</body>
+</html>
